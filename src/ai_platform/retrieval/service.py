@@ -2,10 +2,16 @@
 Semantic retrieval service.
 """
 
+import time
+
 from ai_platform.config import settings
 
 from ai_platform.embeddings import EmbeddingClient
 from ai_platform.vector_store import VectorStore
+from ai_platform.metrics import (
+    RETRIEVAL_LATENCY,
+    RETRIEVAL_DOCUMENT_COUNT,
+)
 
 
 class RetrievalService:
@@ -34,11 +40,25 @@ class RetrievalService:
         retrieval limit from application settings is used.
         """
 
-        embedding = self.embedding_client.embed(
-            question
-        )
+        start_time = time.time()
 
-        return self.vector_store.search(
-            embedding,
-            limit=top_k or settings.retrieval.top_k,
-        )
+        try:
+            embedding = self.embedding_client.embed(
+                question
+            )
+
+            documents = self.vector_store.search(
+                embedding,
+                limit=top_k or settings.retrieval.top_k,
+            )
+
+            RETRIEVAL_DOCUMENT_COUNT.observe(
+                len(documents)
+            )
+
+            return documents
+
+        finally:
+            RETRIEVAL_LATENCY.observe(
+                time.time() - start_time
+            )

@@ -3,8 +3,14 @@ FastAPI application.
 """
 
 from fastapi import FastAPI
+from fastapi.responses import Response
+
+# IMPORTANT:
+# Import AI metrics before creating Prometheus endpoint
+import ai_platform.metrics  # noqa: F401
 
 from ai_platform.api.routes import router
+from ai_platform.observability.metrics import metrics_response
 
 
 def create_app() -> FastAPI:
@@ -19,6 +25,19 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(router)
+
+    @app.get(
+        "/metrics",
+        tags=["Observability"],
+        description="Prometheus metrics endpoint.",
+    )
+    def metrics():
+        content, media_type = metrics_response()
+
+        return Response(
+            content=content,
+            media_type=media_type,
+        )
 
     return app
 
