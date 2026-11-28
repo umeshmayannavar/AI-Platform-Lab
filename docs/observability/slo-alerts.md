@@ -88,7 +88,18 @@ docker compose run --rm --no-deps --entrypoint promtool prometheus check config 
 docker compose run --rm --no-deps --entrypoint promtool prometheus check rules /etc/prometheus/rules/ai-platform-alerts.yml
 ```
 
-These commands create one-off validation containers, not the platform services. Do not infer that the rules are firing or SLOs are met from syntax validation. There are no existing tests for Prometheus configuration or alert rules.
+Automated alert-rule tests are defined in `tests/prometheus/ai-platform-alerts_test.yml`. They use deterministic input series to verify alert timing, firing and recovery behavior, ratio thresholds, and traffic guards. Run them from the repository root with the existing Prometheus image:
+
+```bash
+docker run --rm \
+  --volume "$PWD:/workspace:ro" \
+  --workdir /workspace \
+  --entrypoint promtool \
+  prom/prometheus:latest \
+  test rules tests/prometheus/ai-platform-alerts_test.yml
+```
+
+This starts only a one-off Prometheus tool container and does not start or depend on the AI Platform Compose services. Do not infer that the SLOs are met from passing rule tests; the tests validate rule behavior against synthetic series.
 
 ## Limitations and notifications
 

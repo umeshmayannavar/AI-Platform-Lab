@@ -1,0 +1,326 @@
+rule_files:
+  - ../../docker/prometheus/rules/ai-platform-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: API target down fires only after two minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-platform-api",instance="api:8000"}'
+        values: '0+0x3'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AIPlatformApiTargetDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: AIPlatformApiTargetDown
+        exp_alerts:
+          - exp_labels:
+              job: ai-platform-api
+              instance: api:8000
+              severity: critical
+            exp_annotations:
+              summary: AI Platform API scrape target is down
+              description: Prometheus has failed to scrape the API metrics endpoint for at least 2 minutes.
+              troubleshooting: Check the API container status and logs, then verify that api:8000/metrics is reachable from Prometheus on the Compose network.
+
+  - name: healthy API target does not fire target-down alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-platform-api",instance="api:8000"}'
+        values: '1+0x3'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AIPlatformApiTargetDown
+        exp_alerts: []
+
+  - name: API target recovery clears target-down alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-platform-api",instance="api:8000"}'
+        values: '0+0x2 1+0x2'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AIPlatformApiTargetDown
+        exp_alerts:
+          - exp_labels:
+              job: ai-platform-api
+              instance: api:8000
+              severity: critical
+            exp_annotations:
+              summary: AI Platform API scrape target is down
+              description: Prometheus has failed to scrape the API metrics endpoint for at least 2 minutes.
+              troubleshooting: Check the API container status and logs, then verify that api:8000/metrics is reachable from Prometheus on the Compose network.
+      - eval_time: 3m
+        alertname: AIPlatformApiTargetDown
+        exp_alerts: []
+
+  - name: missing API target fires only after two minutes
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AIPlatformApiTargetMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: AIPlatformApiTargetMissing
+        exp_alerts:
+          - exp_labels:
+              job: ai-platform-api
+              severity: critical
+            exp_annotations:
+              summary: AI Platform API scrape target is missing
+              description: Prometheus has no up metric for the ai-platform-api job for at least 2 minutes.
+              troubleshooting: Check docker/prometheus/prometheus.yml for the ai-platform-api scrape job and confirm the target api:8000 is configured.
+
+  - name: healthy API target prevents missing-target alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-platform-api",instance="api:8000"}'
+        values: '1+0x3'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AIPlatformApiTargetMissing
+        exp_alerts: []
+
+  - name: API target reappearance clears missing-target alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-platform-api",instance="api:8000"}'
+        values: 'stale stale stale 1+0x2'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AIPlatformApiTargetMissing
+        exp_alerts:
+          - exp_labels:
+              job: ai-platform-api
+              severity: critical
+            exp_annotations:
+              summary: AI Platform API scrape target is missing
+              description: Prometheus has no up metric for the ai-platform-api job for at least 2 minutes.
+              troubleshooting: Check docker/prometheus/prometheus.yml for the ai-platform-api scrape job and confirm the target api:8000 is configured.
+      - eval_time: 3m
+        alertname: AIPlatformApiTargetMissing
+        exp_alerts: []
+
+  - name: API 5xx and unhandled exceptions exceed five percent after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="200"}'
+        values: '0+94x20'
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="500"}'
+        values: '0+5x20'
+      - series: 'ai_platform_request_errors_total{method="POST",path="/chat"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: AI Platform API error ratio exceeds 5%
+              description: More than 5% of user-facing API requests failed over the 5-minute measurement window, with sufficient request volume, for at least 10 minutes. HTTP 4xx responses are excluded; unhandled exceptions are included once.
+              troubleshooting: Inspect API logs and recent 5xx responses, then check LiteLLM, Ollama, and Qdrant availability for dependency failures.
+
+  - name: exactly five percent API failures does not fire
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="200"}'
+        values: '0+95x20'
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="500"}'
+        values: '0+5x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts: []
+
+  - name: an unhandled exception is counted once at the five percent boundary
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="200"}'
+        values: '0+19x20'
+      - series: 'ai_platform_request_errors_total{method="POST",path="/chat"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts: []
+
+  - name: API error ratio traffic guard suppresses low-volume failures
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="200"}'
+        values: '0+2x20'
+      - series: 'ai_platform_request_errors_total{method="POST",path="/chat"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts: []
+
+  - name: API error ratio recovers after the five-minute rate window clears
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="200"}'
+        values: '0+94x15 1410+99x7'
+      - series: 'ai_platform_requests_total{method="POST",path="/chat",status="500"}'
+        values: '0+5x15 75+0x7'
+      - series: 'ai_platform_request_errors_total{method="POST",path="/chat"}'
+        values: '0+1x15 15+0x7'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: AI Platform API error ratio exceeds 5%
+              description: More than 5% of user-facing API requests failed over the 5-minute measurement window, with sufficient request volume, for at least 10 minutes. HTTP 4xx responses are excluded; unhandled exceptions are included once.
+              troubleshooting: Inspect API logs and recent 5xx responses, then check LiteLLM, Ollama, and Qdrant availability for dependency failures.
+      - eval_time: 22m
+        alertname: AIPlatformApiErrorRatioHigh
+        exp_alerts: []
+
+  - name: API responses slower than ten seconds breach the latency threshold
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="10.0"}'
+        values: '0+94x20'
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="+Inf"}'
+        values: '0+100x20'
+      - series: 'ai_platform_request_duration_seconds_count{method="POST",path="/chat"}'
+        values: '0+100x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AIPlatformApiSlowResponses
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AIPlatformApiSlowResponses
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fewer than 95% of completed API responses meet the 10-second latency target
+              description: Fewer than 95% of completed user-facing API responses were at or below 10 seconds over the 5-minute measurement window, with sufficient response volume, for at least 10 minutes.
+              troubleshooting: Inspect API latency by route and review API, LiteLLM, Ollama, and Qdrant logs for slow operations. Unhandled exceptions are not recorded in the API latency histogram.
+
+  - name: exactly ninety-five percent API responses within ten seconds does not fire
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="10.0"}'
+        values: '0+95x20'
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="+Inf"}'
+        values: '0+100x20'
+      - series: 'ai_platform_request_duration_seconds_count{method="POST",path="/chat"}'
+        values: '0+100x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformApiSlowResponses
+        exp_alerts: []
+
+  - name: API latency traffic guard suppresses low-volume slow responses
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="10.0"}'
+        values: '0+1x20'
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="+Inf"}'
+        values: '0+2x20'
+      - series: 'ai_platform_request_duration_seconds_count{method="POST",path="/chat"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformApiSlowResponses
+        exp_alerts: []
+
+  - name: API latency recovers after the five-minute rate window clears
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="10.0"}'
+        values: '0+94x15 1410+100x7'
+      - series: 'ai_platform_request_duration_seconds_bucket{method="POST",path="/chat",le="+Inf"}'
+        values: '0+100x22'
+      - series: 'ai_platform_request_duration_seconds_count{method="POST",path="/chat"}'
+        values: '0+100x22'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: AIPlatformApiSlowResponses
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fewer than 95% of completed API responses meet the 10-second latency target
+              description: Fewer than 95% of completed user-facing API responses were at or below 10 seconds over the 5-minute measurement window, with sufficient response volume, for at least 10 minutes.
+              troubleshooting: Inspect API latency by route and review API, LiteLLM, Ollama, and Qdrant logs for slow operations. Unhandled exceptions are not recorded in the API latency histogram.
+      - eval_time: 22m
+        alertname: AIPlatformApiSlowResponses
+        exp_alerts: []
+
+  - name: LLM errors above five percent fire after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_llm_requests_total'
+        values: '0+100x20'
+      - series: 'ai_platform_llm_request_errors_total'
+        values: '0+6x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AIPlatformLlmErrorRatioHigh
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AIPlatformLlmErrorRatioHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: LLM request error ratio exceeds 5%
+              description: More than 5% of LLM calls raised errors over the 5-minute measurement window, with sufficient request volume, for at least 10 minutes.
+              troubleshooting: Inspect the API and LiteLLM logs, verify the configured chat model alias, and check Ollama health and model availability.
+
+  - name: exactly five percent LLM errors does not fire
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_llm_requests_total'
+        values: '0+100x20'
+      - series: 'ai_platform_llm_request_errors_total'
+        values: '0+5x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformLlmErrorRatioHigh
+        exp_alerts: []
+
+  - name: LLM error ratio traffic guard suppresses low-volume failures
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_llm_requests_total'
+        values: '0+2x20'
+      - series: 'ai_platform_llm_request_errors_total'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AIPlatformLlmErrorRatioHigh
+        exp_alerts: []
+
+  - name: LLM error ratio recovers after the five-minute rate window clears
+    interval: 1m
+    input_series:
+      - series: 'ai_platform_llm_requests_total'
+        values: '0+100x15 1500+100x7'
+      - series: 'ai_platform_llm_request_errors_total'
+        values: '0+6x15 90+0x7'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: AIPlatformLlmErrorRatioHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: LLM request error ratio exceeds 5%
+              description: More than 5% of LLM calls raised errors over the 5-minute measurement window, with sufficient request volume, for at least 10 minutes.
+              troubleshooting: Inspect the API and LiteLLM logs, verify the configured chat model alias, and check Ollama health and model availability.
+      - eval_time: 22m
+        alertname: AIPlatformLlmErrorRatioHigh
+        exp_alerts: []
