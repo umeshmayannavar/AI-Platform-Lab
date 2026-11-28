@@ -1,0 +1,79 @@
+groups:
+  - name: ai-platform-slos
+    rules:
+      - alert: AIPlatformApiTargetDown
+        expr: up{job="ai-platform-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: AI Platform API scrape target is down
+          description: Prometheus has failed to scrape the API metrics endpoint for at least 2 minutes.
+          troubleshooting: Check the API container status and logs, then verify that api:8000/metrics is reachable from Prometheus on the Compose network.
+
+      - alert: AIPlatformApiTargetMissing
+        expr: absent(up{job="ai-platform-api"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: AI Platform API scrape target is missing
+          description: Prometheus has no up metric for the ai-platform-api job for at least 2 minutes.
+          troubleshooting: Check docker/prometheus/prometheus.yml for the ai-platform-api scrape job and confirm the target api:8000 is configured.
+
+      - alert: AIPlatformApiErrorRatioHigh
+        expr: |
+          (
+            (
+              sum(rate(ai_platform_requests_total{status=~"5..", path!~"^/(metrics|health|ready)$"}[5m]))
+              + sum(rate(ai_platform_request_errors_total{path!~"^/(metrics|health|ready)$"}[5m]))
+            )
+            /
+            (
+              sum(rate(ai_platform_requests_total{path!~"^/(metrics|health|ready)$"}[5m]))
+              + sum(rate(ai_platform_request_errors_total{path!~"^/(metrics|health|ready)$"}[5m]))
+            )
+          ) > 0.05
+          and on() (
+            sum(rate(ai_platform_requests_total{path!~"^/(metrics|health|ready)$"}[5m]))
+            + sum(rate(ai_platform_request_errors_total{path!~"^/(metrics|health|ready)$"}[5m]))
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: AI Platform API error ratio exceeds 5%
+          description: More than 5% of user-facing API requests failed over the 5-minute measurement window, with sufficient request volume, for at least 10 minutes. HTTP 4xx responses are excluded; unhandled exceptions are included once.
+          troubleshooting: Inspect API logs and recent 5xx responses, then check LiteLLM, Ollama, and Qdrant availability for dependency failures.
+
+      - alert: AIPlatformApiSlowResponses
+        expr: |
+          (
+            sum(rate(ai_platform_request_duration_seconds_bucket{le="10.0", path!~"^/(metrics|health|ready)$"}[5m]))
+            /
+            sum(rate(ai_platform_request_duration_seconds_count{path!~"^/(metrics|health|ready)$"}[5m]))
+          ) < 0.95
+          and on() sum(rate(ai_platform_request_duration_seconds_count{path!~"^/(metrics|health|ready)$"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Fewer than 95% of completed API responses meet the 10-second latency target
+          description: Fewer than 95% of completed user-facing API responses were at or below 10 seconds over the 5-minute measurement window, with sufficient response volume, for at least 10 minutes.
+          troubleshooting: Inspect API latency by route and review API, LiteLLM, Ollama, and Qdrant logs for slow operations. Unhandled exceptions are not recorded in the API latency histogram.
+
+      - alert: AIPlatformLlmErrorRatioHigh
+        expr: |
+          (
+            sum(rate(ai_platform_llm_request_errors_total[5m]))
+            /
+            sum(rate(ai_platform_llm_requests_total[5m]))
+          ) > 0.05
+          and on() sum(rate(ai_platform_llm_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: LLM request error ratio exceeds 5%
+          description: More than 5% of LLM calls raised errors over the 5-minute measurement window, with sufficient request volume, for at least 10 minutes.
+          troubleshooting: Inspect the API and LiteLLM logs, verify the configured chat model alias, and check Ollama health and model availability.
