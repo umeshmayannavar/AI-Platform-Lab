@@ -21,7 +21,9 @@ The API SLO calculations exclude `/metrics`, `/health`, and `/ready`. The API mi
 avg_over_time(up{job="ai-platform-api"}[7d])
 ```
 
-Prometheus creates `up` for the `ai-platform-api` scrape job. `avg_over_time` measures scrape success over the `up` samples that exist; if the target disappears entirely, the query may return no data instead of counting the missing period as downtime. `AIPlatformApiTargetMissing` separately detects an absent target. This SLI measures whether Prometheus can scrape `api:8000/metrics`; it does not measure successful user requests or dependency health. The `/ready` endpoint currently returns `{"status": "ready"}` without checking LiteLLM, Ollama, or Qdrant, so scrape availability is not full service health.
+Prometheus creates `up` for the `ai-platform-api` scrape job. `avg_over_time` measures scrape success over the `up` samples that exist; if the target disappears entirely, the query may return no data instead of counting the missing period as downtime. `AIPlatformApiTargetMissing` separately detects an absent target. This SLI measures whether Prometheus can scrape `api:8000/metrics`; it does not measure successful user requests or dependency health, so scrape availability is not full service health.
+
+The API's `/health` endpoint is a lightweight liveness check and remains independent of downstream services. `/ready` checks LiteLLM at `/health/readiness` and Qdrant at `/readyz` using bounded HTTP probes. It returns HTTP 200 when both are reachable and HTTP 503 if either is unavailable. Readiness confirms those services respond; it does not guarantee model inference will succeed or that the configured Qdrant collection exists. Ollama is not probed directly because the API reaches it through LiteLLM.
 
 ### User-facing API success
 
