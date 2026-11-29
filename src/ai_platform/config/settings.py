@@ -5,6 +5,20 @@ Application configuration.
 from dataclasses import dataclass
 import os
 
+from dotenv import load_dotenv
+
+
+# Load local development configuration as dotenv data, never as shell code.
+# Existing process environment values take precedence over values in .env.
+load_dotenv()
+
+
+def _required_environment_variable(name: str) -> str:
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"Required environment variable {name} is not set.")
+    return value
+
 
 @dataclass(frozen=True)
 class LiteLLMSettings:
@@ -17,10 +31,7 @@ class LiteLLMSettings:
         "http://localhost:4000",
     )
 
-    api_key: str = os.getenv(
-        "LITELLM_API_KEY",
-        "ai-platform-lab",
-    )
+    api_key: str = _required_environment_variable("LITELLM_API_KEY")
 
 
 @dataclass(frozen=True)

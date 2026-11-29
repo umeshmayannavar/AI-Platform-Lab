@@ -55,42 +55,76 @@ make doctor
 Doctor validates required command-line tools, local services, and expected local model availability.
 
 
-### Run the Docker Compose foundation
+### Configure and run the local platform
 
-Copy the example environment file before starting the stack if you want a local override file:
+Compose requires two local credentials: `LITELLM_API_KEY` (shared by the API
+and LiteLLM) and `GRAFANA_ADMIN_PASSWORD`. Do not commit `.env` or put real
+credentials in `.env.example`. The following command creates a private `.env`
+from the template, generates both values without printing them, and refuses to
+overwrite an existing file:
 
 ```bash
-cp .env.example .env
+python3 - <<'PY'
+import os
+from pathlib import Path
+import secrets
+
+os.umask(0o077)
+env_file = Path(".env")
+if env_file.exists():
+    raise SystemExit(".env already exists; leaving it unchanged")
+
+contents = Path(".env.example").read_text()
+for name in ("LITELLM_API_KEY", "GRAFANA_ADMIN_PASSWORD"):
+    contents = contents.replace(f"{name}=\n", f"{name}={secrets.token_urlsafe(32)}\n")
+with env_file.open("x") as local_config:
+    local_config.write(contents)
+PY
 ```
 
-Start the core AI Platform services with Docker Compose v2:
+If `.env` already exists, this setup leaves it unchanged. Set the two required
+variables with a local editor or password manager rather than putting their
+values in a shell command.
+
+Compose reads `.env` automatically. Host-run Python examples load it through
+the application's `python-dotenv` settings integration. The file is parsed as
+dotenv data and is never executed as shell code; environment variables already
+set in the process take precedence.
+
+Validate the Compose configuration without starting services:
+
+```bash
+docker compose config --quiet
+```
+
+Start the local platform with Docker Compose v2:
 
 ```bash
 docker compose up -d
 ```
-### Start the AI Platform
 
-```bash
-docker compose up -d
-```
+Published host ports are bound to `127.0.0.1` and are intended for use from
+this machine:
 
-This starts:
-
-- Ollama
-- Open WebUI
-- Qdrant
-
-Available services:
-
-| Service | URL |
-|----------|-----|
+| Service | Local URL |
+|----------|-----------|
+| FastAPI | http://127.0.0.1:8000 |
+| LiteLLM | http://127.0.0.1:4000 |
 | Ollama | http://127.0.0.1:11434 |
-| Open WebUI | http://127.0.0.1:3000 |
 | Qdrant REST API | http://127.0.0.1:6333 |
+| Open WebUI | http://127.0.0.1:3000 |
+| Prometheus | http://127.0.0.1:9090 |
+| Grafana | http://127.0.0.1:3001 |
 
-```bash
-docker compose --profile webui --profile vector-db up -d
-```
+Qdrant gRPC is available to containers on the Compose network but is not
+published to the host. Inside Compose, the API reaches LiteLLM and Qdrant by
+service name; LiteLLM and Open WebUI reach Ollama, Prometheus scrapes the API,
+and Grafana queries Prometheus over the same private network.
+
+Grafana stores its user database in the persistent `grafana-data` volume.
+Changing `GRAFANA_ADMIN_PASSWORD` may not reset an existing Grafana user's
+password when that volume already exists. Follow Grafana's password recovery
+process if necessary; do not delete or reset the volume to rotate credentials.
 
 Stop and remove the Compose-managed containers and network with:
 

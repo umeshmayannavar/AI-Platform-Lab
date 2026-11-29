@@ -11,7 +11,7 @@ model_list:
       api_base: http://ollama:11434
 
 general_settings:
-  master_key: ai-platform-lab
+  master_key: os.environ/LITELLM_API_KEY
 
 litellm_settings:
   drop_params: true
