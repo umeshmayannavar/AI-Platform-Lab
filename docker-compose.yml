@@ -44,7 +44,7 @@ services:
 
     environment:
       LITELLM_URL: http://litellm:${LITELLM_CONTAINER_PORT:-4000}
-      LITELLM_API_KEY: ${LITELLM_API_KEY:-ai-platform-lab}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:?Set LITELLM_API_KEY in .env}
 
       QDRANT_HOST: qdrant
       QDRANT_PORT: ${QDRANT_HTTP_CONTAINER_PORT:-6333}
@@ -55,7 +55,7 @@ services:
       RETRIEVAL_TOP_K: ${RETRIEVAL_TOP_K:-3}
 
     ports:
-      - "${API_HOST_PORT:-8000}:8000"
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
 
     depends_on:
       litellm:
@@ -103,8 +103,11 @@ services:
     volumes:
       - ./config/litellm.yaml:/app/config/litellm.yaml:ro
 
+    environment:
+      LITELLM_API_KEY: ${LITELLM_API_KEY:?Set LITELLM_API_KEY in .env}
+
     ports:
-      - "${LITELLM_HOST_PORT:-4000}:${LITELLM_CONTAINER_PORT:-4000}"
+      - "127.0.0.1:${LITELLM_HOST_PORT:-4000}:${LITELLM_CONTAINER_PORT:-4000}"
 
     depends_on:
       ollama:
@@ -132,7 +135,7 @@ services:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
 
     ports:
-      - "${OLLAMA_HOST_PORT:-11434}:${OLLAMA_CONTAINER_PORT:-11434}"
+      - "127.0.0.1:${OLLAMA_HOST_PORT:-11434}:${OLLAMA_CONTAINER_PORT:-11434}"
 
     volumes:
       - ollama-data:/root/.ollama
@@ -165,8 +168,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "${QDRANT_HTTP_HOST_PORT:-6333}:${QDRANT_HTTP_CONTAINER_PORT:-6333}"
-      - "${QDRANT_GRPC_HOST_PORT:-6334}:${QDRANT_GRPC_CONTAINER_PORT:-6334}"
+      - "127.0.0.1:${QDRANT_HTTP_HOST_PORT:-6333}:${QDRANT_HTTP_CONTAINER_PORT:-6333}"
 
     volumes:
       - qdrant-data:/qdrant/storage
@@ -205,7 +207,7 @@ services:
       OLLAMA_BASE_URL: http://ollama:${OLLAMA_CONTAINER_PORT:-11434}
 
     ports:
-      - "${OPEN_WEBUI_HOST_PORT:-3000}:${OPEN_WEBUI_CONTAINER_PORT:-8080}"
+      - "127.0.0.1:${OPEN_WEBUI_HOST_PORT:-3000}:${OPEN_WEBUI_CONTAINER_PORT:-8080}"
 
     volumes:
       - open-webui-data:/app/backend/data
@@ -237,7 +239,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
 
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -257,11 +259,6 @@ services:
   #
   # Connects to:
   #   Prometheus
-  #
-  # Default Login
-  #
-  # Username: admin
-  # Password: admin
   #
   # -------------------------------------------------------------
 
@@ -283,11 +280,11 @@ services:
 
       GF_SECURITY_ADMIN_USER: admin
 
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
 
     ports:
 
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
 
     volumes:
 
