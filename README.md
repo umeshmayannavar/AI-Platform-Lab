@@ -149,6 +149,30 @@ readiness checks, and Prometheus scraping. `/docs`, `/redoc`, and
 `/openapi.json` are available for local development; protect them with network
 controls or disable them when exposing the API in a production environment.
 
+API error responses use a consistent `error` object and include a request ID
+in both the response body and the `X-Request-ID` header. For example, an
+unexpected server error returns:
+
+```json
+{
+  "error": {
+    "code": "internal_error",
+    "message": "An unexpected error occurred.",
+    "request_id": "<request-id>"
+  }
+}
+```
+
+Validation errors use code `validation_error` and report safe field locations
+and error codes without echoing submitted values. Include the request ID when
+reporting an API failure; do not include the Bearer key in reports.
+
+If an unexpected failure occurs after a response stream has started, its
+status and headers can no longer be replaced. The API logs the correlated
+failure using safe metadata and terminates the incomplete stream; clients may
+receive a partial response. The current API routes do not expose streaming
+responses.
+
 Qdrant gRPC is available to containers on the Compose network but is not
 published to the host. Inside Compose, the API reaches LiteLLM and Qdrant by
 service name; LiteLLM and Open WebUI reach Ollama, Prometheus scrapes the API,

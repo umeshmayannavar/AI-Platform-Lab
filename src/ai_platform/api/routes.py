@@ -4,7 +4,6 @@ API routes for AI Platform Lab.
 
 from fastapi import APIRouter
 from fastapi import Depends
-from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 from ai_platform.api.auth import require_api_key
@@ -85,22 +84,13 @@ def chat_endpoint(
     llm_service: LLMService = Depends(get_llm_service),
 ) -> ChatResponse:
 
-    try:
+    response = llm_service.generate(
+        request.prompt,
+    )
 
-        response = llm_service.generate(
-            request.prompt,
-        )
-
-        return ChatResponse(
-            response=response,
-        )
-
-    except Exception as exc:
-
-        raise HTTPException(
-            status_code=500,
-            detail=str(exc),
-        )
+    return ChatResponse(
+        response=response,
+    )
 
 
 @router.post(
@@ -114,21 +104,10 @@ def rag_endpoint(
     rag_service: RAGService = Depends(get_rag_service),
 ) -> RAGResponse:
 
-    try:
+    answer = rag_service.answer(
+        request.question,
+    )
 
-        answer = rag_service.answer(
-            request.question,
-        )
-
-        return RAGResponse(
-            answer=answer,
-        )
-
-    except Exception as exc:
-
-        print(f"RAG Error: {exc}")
-
-        raise HTTPException(
-            status_code=500,
-            detail=str(exc),
-        )
+    return RAGResponse(
+        answer=answer,
+    )

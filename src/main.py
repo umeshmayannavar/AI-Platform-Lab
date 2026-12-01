@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi import Response
 
 from ai_platform.api.routes import router
+from ai_platform.api.errors import register_error_handlers
 from ai_platform.observability.logging import configure_logging
 from ai_platform.observability.metrics import metrics_response
 from ai_platform.observability.middleware import observability_middleware
@@ -18,6 +19,7 @@ app = FastAPI(
 )
 
 app.middleware("http")(observability_middleware)
+register_error_handlers(app)
 
 app.include_router(router)
 
