@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from ai_platform.api import readiness
 from ai_platform.api import routes
+from ai_platform.config import settings
 from src.main import app
 
 
@@ -44,7 +45,10 @@ def install_mock_http_client(monkeypatch, outcomes):
 
 
 def test_root():
-    response = client.get("/")
+    response = client.get(
+        "/",
+        headers={"Authorization": f"Bearer {settings.api_auth_key}"},
+    )
 
     assert response.status_code == 200
     assert response.json()["name"] == "AI Platform Lab"
