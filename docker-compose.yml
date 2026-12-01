@@ -43,6 +43,7 @@ services:
     restart: unless-stopped
 
     environment:
+      API_AUTH_KEY: ${API_AUTH_KEY:?Set API_AUTH_KEY in .env}
       LITELLM_URL: http://litellm:${LITELLM_CONTAINER_PORT:-4000}
       LITELLM_API_KEY: ${LITELLM_API_KEY:?Set LITELLM_API_KEY in .env}
 

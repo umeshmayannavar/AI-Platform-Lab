@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 IMPORT_SETTINGS = "from ai_platform.config import settings"
 
 
-def _run_settings_import(api_key: str | None) -> subprocess.CompletedProcess[str]:
+def _run_settings_import(
+    litellm_key: str | None,
+    api_auth_key: str | None = "test-api-auth-key",
+) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     python_path = str(ROOT / "src")
     if environment.get("PYTHONPATH"):
@@ -19,10 +22,15 @@ def _run_settings_import(api_key: str | None) -> subprocess.CompletedProcess[str
     environment["PYTHONPATH"] = python_path
     environment["PYTHON_DOTENV_DISABLED"] = "true"
 
-    if api_key is None:
+    if litellm_key is None:
         environment.pop("LITELLM_API_KEY", None)
     else:
-        environment["LITELLM_API_KEY"] = api_key
+        environment["LITELLM_API_KEY"] = litellm_key
+
+    if api_auth_key is None:
+        environment.pop("API_AUTH_KEY", None)
+    else:
+        environment["API_AUTH_KEY"] = api_auth_key
 
     return subprocess.run(
         [sys.executable, "-c", IMPORT_SETTINGS],
@@ -72,6 +80,46 @@ def test_supplied_litellm_key_is_accepted_without_outputting_it():
     assert test_key not in result.stderr
 
 
+def test_missing_api_auth_key_fails_clearly_without_exposing_a_value():
+    result = _run_settings_import("test-litellm-key", api_auth_key=None)
+
+    assert result.returncode != 0
+    assert "Required environment variable API_AUTH_KEY is not set." in result.stderr
+    assert result.stdout == ""
+
+
+def test_supplied_api_auth_key_is_accepted_without_outputting_it():
+    test_key = "test-only-api-auth-secret"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from ai_platform.config import settings; "
+                "safe = bool(settings.api_auth_key) and "
+                "settings.api_auth_key not in repr(settings); "
+                "print('configured' if safe else 'invalid')"
+            ),
+        ],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "PYTHONPATH": str(ROOT / "src"),
+            "PYTHON_DOTENV_DISABLED": "true",
+            "LITELLM_API_KEY": "test-litellm-key",
+            "API_AUTH_KEY": test_key,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "configured"
+    assert test_key not in result.stdout
+    assert test_key not in result.stderr
+
+
 def test_dotenv_file_is_parsed_as_data_not_executed(tmp_path):
     config_package = tmp_path / "src" / "ai_platform" / "config"
     config_package.mkdir(parents=True)
@@ -82,7 +130,9 @@ def test_dotenv_file_is_parsed_as_data_not_executed(tmp_path):
         )
 
     marker = tmp_path / "shell-execution-marker"
-    (tmp_path / ".env").write_text(f"LITELLM_API_KEY=$(touch {marker})\n")
+    (tmp_path / ".env").write_text(
+        f"LITELLM_API_KEY=$(touch {marker})\nAPI_AUTH_KEY=test-api-auth-key\n"
+    )
     environment = os.environ.copy()
     environment.pop("LITELLM_API_KEY", None)
     environment.pop("PYTHON_DOTENV_DISABLED", None)

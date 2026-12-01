@@ -7,6 +7,7 @@ from fastapi import Depends
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
+from ai_platform.api.auth import require_api_key
 from ai_platform.api.dependencies import (
     get_llm_service,
     get_rag_service,
@@ -27,7 +28,7 @@ from ai_platform.rag import RAGService
 router = APIRouter()
 
 
-@router.get("/")
+@router.get("/", dependencies=[Depends(require_api_key)])
 def root():
     """
     Root endpoint.
@@ -77,6 +78,7 @@ async def ready():
     "/chat",
     response_model=ChatResponse,
     tags=["Chat"],
+    dependencies=[Depends(require_api_key)],
 )
 def chat_endpoint(
     request: ChatRequest,
@@ -105,6 +107,7 @@ def chat_endpoint(
     "/rag",
     response_model=RAGResponse,
     tags=["RAG"],
+    dependencies=[Depends(require_api_key)],
 )
 def rag_endpoint(
     request: RAGRequest,

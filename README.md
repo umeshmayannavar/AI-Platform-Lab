@@ -57,10 +57,14 @@ Doctor validates required command-line tools, local services, and expected local
 
 ### Configure and run the local platform
 
-Compose requires two local credentials: `LITELLM_API_KEY` (shared by the API
-and LiteLLM) and `GRAFANA_ADMIN_PASSWORD`. Do not commit `.env` or put real
-credentials in `.env.example`. The following command creates a private `.env`
-from the template, generates both values without printing them, and refuses to
+Compose requires three local credentials: `API_AUTH_KEY` for clients calling
+the FastAPI application, `LITELLM_API_KEY` shared by the application and
+LiteLLM, and `GRAFANA_ADMIN_PASSWORD` for Grafana. `API_AUTH_KEY` and
+`LITELLM_API_KEY` serve different purposes: the former authenticates incoming
+requests to `/`, `/chat`, and `/rag`; the latter authenticates the application's
+outgoing requests to LiteLLM. Do not commit `.env` or put real credentials in
+`.env.example`. The following command creates a private `.env` from the
+template, generates all three values without printing them, and refuses to
 overwrite an existing file:
 
 ```bash
@@ -75,14 +79,14 @@ if env_file.exists():
     raise SystemExit(".env already exists; leaving it unchanged")
 
 contents = Path(".env.example").read_text()
-for name in ("LITELLM_API_KEY", "GRAFANA_ADMIN_PASSWORD"):
+for name in ("API_AUTH_KEY", "LITELLM_API_KEY", "GRAFANA_ADMIN_PASSWORD"):
     contents = contents.replace(f"{name}=\n", f"{name}={secrets.token_urlsafe(32)}\n")
 with env_file.open("x") as local_config:
     local_config.write(contents)
 PY
 ```
 
-If `.env` already exists, this setup leaves it unchanged. Set the two required
+If `.env` already exists, this setup leaves it unchanged. Set the required
 variables with a local editor or password manager rather than putting their
 values in a shell command.
 
@@ -115,6 +119,35 @@ this machine:
 | Open WebUI | http://127.0.0.1:3000 |
 | Prometheus | http://127.0.0.1:9090 |
 | Grafana | http://127.0.0.1:3001 |
+
+The API requires `Authorization: Bearer <API_AUTH_KEY>` for `/`, `/chat`, and
+`/rag`. For interactive local curl requests, enter the key without echoing it
+or adding it to shell history, then use it in the request header:
+
+```bash
+printf 'API_AUTH_KEY: '
+read -rs API_AUTH_KEY
+printf '\n'
+curl --config - <<EOF
+url = "http://127.0.0.1:8000/chat"
+header = "Authorization: Bearer ${API_AUTH_KEY}"
+header = "Content-Type: application/json"
+data = "{\"prompt\":\"Say hello.\"}"
+EOF
+
+curl --config - <<EOF
+url = "http://127.0.0.1:8000/rag"
+header = "Authorization: Bearer ${API_AUTH_KEY}"
+header = "Content-Type: application/json"
+data = "{\"question\":\"What is Kubernetes?\"}"
+EOF
+unset API_AUTH_KEY
+```
+
+`/health`, `/ready`, and `/metrics` remain unauthenticated for health checks,
+readiness checks, and Prometheus scraping. `/docs`, `/redoc`, and
+`/openapi.json` are available for local development; protect them with network
+controls or disable them when exposing the API in a production environment.
 
 Qdrant gRPC is available to containers on the Compose network but is not
 published to the host. Inside Compose, the API reaches LiteLLM and Qdrant by
