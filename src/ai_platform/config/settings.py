@@ -3,6 +3,7 @@ Application configuration.
 """
 
 from dataclasses import dataclass
+from dataclasses import field
 import os
 
 from dotenv import load_dotenv
@@ -112,6 +113,11 @@ class Settings:
     ollama: OllamaSettings = OllamaSettings()
     models: ModelSettings = ModelSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
+
+    api_auth_key: str = field(
+        default_factory=lambda: _required_environment_variable("API_AUTH_KEY"),
+        repr=False,
+    )
 
 
 settings = Settings()

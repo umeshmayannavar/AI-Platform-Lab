@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LITELLM_API_KEY: ci-only-placeholder
+      API_AUTH_KEY: ci-only-placeholder
       GRAFANA_ADMIN_PASSWORD: ci-only-placeholder
 
     steps:
@@ -64,6 +65,7 @@ jobs:
     env:
       PYTHONPATH: src
       LITELLM_API_KEY: ci-only-placeholder
+      API_AUTH_KEY: ci-only-placeholder
 
     steps:
       - name: Checkout Repository
@@ -80,7 +82,7 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - name: Run Service-Independent Tests
-        run: pytest -q tests/api/test_health.py tests/test_retriever.py tests/test_settings.py tests/test_compose_security.py
+        run: pytest -q tests/api/test_auth.py tests/api/test_health.py tests/test_retriever.py tests/test_settings.py tests/test_compose_security.py
 
-      - name: Run Chat and RAG Validation Tests
-        run: pytest -q tests/api/test_chat.py tests/api/test_rag.py -k validation
+      - name: Run Chat and RAG API Tests
+        run: pytest -q tests/api/test_chat.py tests/api/test_rag.py
