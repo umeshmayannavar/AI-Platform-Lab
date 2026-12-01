@@ -59,22 +59,23 @@ def test_missing_and_invalid_credentials_return_same_generic_401(
 
     assert missing.status_code == invalid.status_code == malformed.status_code == 401
     assert wrong_scheme.status_code == 401
-    assert missing.json() == invalid.json() == {
-        "detail": "Invalid or missing API key"
+    responses = (missing, invalid, malformed, wrong_scheme)
+    expected_error = {
+        "code": "authentication_failed",
+        "message": "Authentication failed.",
     }
-    assert malformed.json() == missing.json()
-    assert wrong_scheme.json() == missing.json()
-    assert missing.headers["www-authenticate"] == "Bearer"
-    assert invalid.headers["www-authenticate"] == "Bearer"
-    assert malformed.headers["www-authenticate"] == "Bearer"
-    assert wrong_scheme.headers["www-authenticate"] == "Bearer"
+    for response in responses:
+        body = response.json()["error"]
+        assert {key: body[key] for key in expected_error} == expected_error
+        assert body["request_id"] == response.headers["x-request-id"]
+        assert response.headers["www-authenticate"] == "Bearer"
     credential_leaked = any(
         secret in response.text
-        for response in (missing, invalid, malformed, wrong_scheme)
+        for response in responses
         for secret in (settings.api_auth_key, "wrong-test-key")
     )
     assert not credential_leaked
-    assert "Bearer" not in malformed.text
+    assert all("Bearer" not in response.text for response in responses)
     credential_logged = any(
         secret in caplog.text
         for secret in (settings.api_auth_key, "wrong-test-key")
