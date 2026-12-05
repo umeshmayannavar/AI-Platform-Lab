@@ -2,16 +2,21 @@
 API routes for AI Platform Lab.
 """
 
+from typing import Callable
+
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi.responses import JSONResponse
 
 from ai_platform.api.auth import require_api_key
 from ai_platform.api.dependencies import (
-    get_llm_service,
-    get_rag_service,
+    get_llm_service_factory,
+    get_rag_service_factory,
 )
 from ai_platform.api.readiness import check_dependencies
+from ai_platform.api.workload import InferenceAdmissionController
+from ai_platform.api.workload import get_inference_admission
+from ai_platform.api.workload import run_admitted_inference
 
 from ai_platform.api.models import (
     ChatRequest,
@@ -79,13 +84,14 @@ async def ready():
     tags=["Chat"],
     dependencies=[Depends(require_api_key)],
 )
-def chat_endpoint(
+async def chat_endpoint(
     request: ChatRequest,
-    llm_service: LLMService = Depends(get_llm_service),
+    llm_service_factory: Callable[[], LLMService] = Depends(get_llm_service_factory),
+    admission: InferenceAdmissionController = Depends(get_inference_admission),
 ) -> ChatResponse:
-
-    response = llm_service.generate(
-        request.prompt,
+    response = await run_admitted_inference(
+        admission,
+        lambda: llm_service_factory().generate(request.prompt),
     )
 
     return ChatResponse(
@@ -99,13 +105,14 @@ def chat_endpoint(
     tags=["RAG"],
     dependencies=[Depends(require_api_key)],
 )
-def rag_endpoint(
+async def rag_endpoint(
     request: RAGRequest,
-    rag_service: RAGService = Depends(get_rag_service),
+    rag_service_factory: Callable[[], RAGService] = Depends(get_rag_service_factory),
+    admission: InferenceAdmissionController = Depends(get_inference_admission),
 ) -> RAGResponse:
-
-    answer = rag_service.answer(
-        request.question,
+    answer = await run_admitted_inference(
+        admission,
+        lambda: rag_service_factory().answer(request.question),
     )
 
     return RAGResponse(

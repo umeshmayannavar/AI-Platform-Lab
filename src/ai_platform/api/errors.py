@@ -43,6 +43,7 @@ HTTP_ERROR_MESSAGES = {
     404: ("not_found", "Resource not found."),
     405: ("method_not_allowed", "Method not allowed."),
     422: ("validation_error", "Request validation failed."),
+    503: ("service_unavailable", "Service is temporarily unavailable."),
     500: ("internal_error", "An unexpected error occurred."),
 }
 

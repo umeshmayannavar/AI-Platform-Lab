@@ -3,6 +3,9 @@ FastAPI dependency providers.
 """
 
 from functools import lru_cache
+from typing import Callable
+
+from fastapi import Request
 
 from ai_platform.embeddings import EmbeddingClient
 from ai_platform.llm import LLMService
@@ -47,3 +50,13 @@ def get_rag_service() -> RAGService:
         context_builder=ContextBuilder(),
         llm_service=get_llm_service(),
     )
+
+
+async def get_llm_service_factory(request: Request) -> Callable[[], LLMService]:
+    """Return the configured provider without constructing the service yet."""
+    return request.app.dependency_overrides.get(get_llm_service, get_llm_service)
+
+
+async def get_rag_service_factory(request: Request) -> Callable[[], RAGService]:
+    """Return the configured provider without constructing the service yet."""
+    return request.app.dependency_overrides.get(get_rag_service, get_rag_service)

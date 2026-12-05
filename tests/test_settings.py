@@ -14,6 +14,7 @@ IMPORT_SETTINGS = "from ai_platform.config import settings"
 def _run_settings_import(
     litellm_key: str | None,
     api_auth_key: str | None = "test-api-auth-key",
+    inference_environment: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     python_path = str(ROOT / "src")
@@ -21,6 +22,13 @@ def _run_settings_import(
         python_path += os.pathsep + environment["PYTHONPATH"]
     environment["PYTHONPATH"] = python_path
     environment["PYTHON_DOTENV_DISABLED"] = "true"
+    for name in (
+        "MAX_CONCURRENT_INFERENCE_REQUESTS",
+        "MAX_WAITING_INFERENCE_REQUESTS",
+        "INFERENCE_ADMISSION_TIMEOUT_SECONDS",
+    ):
+        environment.pop(name, None)
+    environment.update(inference_environment or {})
 
     if litellm_key is None:
         environment.pop("LITELLM_API_KEY", None)
@@ -118,6 +126,94 @@ def test_supplied_api_auth_key_is_accepted_without_outputting_it():
     assert result.stdout.strip() == "configured"
     assert test_key not in result.stdout
     assert test_key not in result.stderr
+
+
+def test_inference_settings_use_approved_defaults():
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(ROOT / "src")
+    environment["PYTHON_DOTENV_DISABLED"] = "true"
+    environment["LITELLM_API_KEY"] = "test-litellm-key"
+    environment["API_AUTH_KEY"] = "test-api-auth-key"
+    for name in (
+        "MAX_CONCURRENT_INFERENCE_REQUESTS",
+        "MAX_WAITING_INFERENCE_REQUESTS",
+        "INFERENCE_ADMISSION_TIMEOUT_SECONDS",
+    ):
+        environment.pop(name, None)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from ai_platform.config import settings; "
+                "print(f'{settings.inference.max_concurrent_requests},' "
+                "f'{settings.inference.max_waiting_requests},' "
+                "f'{settings.inference.admission_timeout_seconds}')"
+            ),
+        ],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "2,4,1.0"
+    assert result.stderr == ""
+
+
+def test_inference_settings_accept_overrides_and_allow_zero_waiters():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from ai_platform.config import settings; "
+                "print(f'{settings.inference.max_concurrent_requests},' "
+                "f'{settings.inference.max_waiting_requests},' "
+                "f'{settings.inference.admission_timeout_seconds}')"
+            ),
+        ],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "PYTHONPATH": str(ROOT / "src"),
+            "PYTHON_DOTENV_DISABLED": "true",
+            "LITELLM_API_KEY": "test-litellm-key",
+            "API_AUTH_KEY": "test-api-auth-key",
+            "MAX_CONCURRENT_INFERENCE_REQUESTS": "2",
+            "MAX_WAITING_INFERENCE_REQUESTS": "0",
+            "INFERENCE_ADMISSION_TIMEOUT_SECONDS": "1.0",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "2,0,1.0"
+    assert result.stderr == ""
+
+
+def test_invalid_inference_settings_fail_clearly_without_echoing_values():
+    for name, value in (
+        ("MAX_CONCURRENT_INFERENCE_REQUESTS", "0"),
+        ("MAX_CONCURRENT_INFERENCE_REQUESTS", "invalid-integer"),
+        ("MAX_WAITING_INFERENCE_REQUESTS", "-1"),
+        ("INFERENCE_ADMISSION_TIMEOUT_SECONDS", "nan"),
+        ("INFERENCE_ADMISSION_TIMEOUT_SECONDS", "invalid-number"),
+    ):
+        result = _run_settings_import(
+            "test-litellm-key",
+            inference_environment={name: value},
+        )
+
+        assert result.returncode != 0
+        assert f"{name} must be" in result.stderr
+        assert value not in result.stderr
+        assert result.stdout == ""
 
 
 def test_dotenv_file_is_parsed_as_data_not_executed(tmp_path):
