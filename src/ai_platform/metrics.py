@@ -1,4 +1,15 @@
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
+
+
+INFERENCE_IN_FLIGHT = Gauge(
+    "ai_platform_inference_in_flight",
+    "Number of active admitted inference requests",
+)
+
+INFERENCE_REJECTED = Counter(
+    "ai_platform_inference_rejected_total",
+    "Total inference requests rejected by admission control",
+)
 
 
 # ==========================

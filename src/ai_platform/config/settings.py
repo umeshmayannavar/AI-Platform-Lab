@@ -4,6 +4,7 @@ Application configuration.
 
 from dataclasses import dataclass
 from dataclasses import field
+import math
 import os
 
 from dotenv import load_dotenv
@@ -102,6 +103,55 @@ class RetrievalSettings:
     )
 
 
+def _positive_integer_environment_variable(
+    name: str, default: int, *, allow_zero: bool = False
+) -> int:
+    value = os.getenv(name, str(default))
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise RuntimeError(f"{name} must be an integer.") from None
+
+    minimum = 0 if allow_zero else 1
+    if parsed < minimum:
+        requirement = "non-negative" if allow_zero else "positive"
+        raise RuntimeError(f"{name} must be {requirement}.")
+    return parsed
+
+
+def _positive_float_environment_variable(name: str, default: float) -> float:
+    value = os.getenv(name, str(default))
+    try:
+        parsed = float(value)
+    except ValueError:
+        raise RuntimeError(f"{name} must be a number.") from None
+
+    if not math.isfinite(parsed) or parsed <= 0:
+        raise RuntimeError(f"{name} must be a finite positive number.")
+    return parsed
+
+
+@dataclass(frozen=True)
+class InferenceSettings:
+    """Per-process inference admission limits."""
+
+    max_concurrent_requests: int = field(
+        default_factory=lambda: _positive_integer_environment_variable(
+            "MAX_CONCURRENT_INFERENCE_REQUESTS", 2
+        )
+    )
+    max_waiting_requests: int = field(
+        default_factory=lambda: _positive_integer_environment_variable(
+            "MAX_WAITING_INFERENCE_REQUESTS", 4, allow_zero=True
+        )
+    )
+    admission_timeout_seconds: float = field(
+        default_factory=lambda: _positive_float_environment_variable(
+            "INFERENCE_ADMISSION_TIMEOUT_SECONDS", 1.0
+        )
+    )
+
+
 @dataclass(frozen=True)
 class Settings:
     """
@@ -113,6 +163,7 @@ class Settings:
     ollama: OllamaSettings = OllamaSettings()
     models: ModelSettings = ModelSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
+    inference: InferenceSettings = InferenceSettings()
 
     api_auth_key: str = field(
         default_factory=lambda: _required_environment_variable("API_AUTH_KEY"),

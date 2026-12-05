@@ -149,6 +149,21 @@ readiness checks, and Prometheus scraping. `/docs`, `/redoc`, and
 `/openapi.json` are available for local development; protect them with network
 controls or disable them when exposing the API in a production environment.
 
+The API bounds AI workload admission for `/chat` and `/rag`. Configure
+`MAX_CONCURRENT_INFERENCE_REQUESTS` (default `2`),
+`MAX_WAITING_INFERENCE_REQUESTS` (default `4`), and
+`INFERENCE_ADMISSION_TIMEOUT_SECONDS` (default `1.0`) in `.env`. Both routes
+share the same limits within each API worker. Requests beyond the waiting queue
+are rejected immediately; queued requests that do not acquire capacity before
+the admission timeout are also rejected. Both cases return HTTP 503 with a
+`Retry-After` header and a standardized error body. Authentication and request
+validation failures do not acquire an inference permit.
+
+The admission timeout only bounds waiting to start work. It is separate from
+inference execution time; this change does not impose a total timeout on an
+already admitted chat or RAG request. Limits are per worker process and are
+not coordinated across replicas.
+
 API error responses use a consistent `error` object and include a request ID
 in both the response body and the `X-Request-ID` header. For example, an
 unexpected server error returns:

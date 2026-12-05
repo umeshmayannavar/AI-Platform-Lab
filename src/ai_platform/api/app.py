@@ -11,6 +11,7 @@ import ai_platform.metrics  # noqa: F401
 
 from ai_platform.api.routes import router
 from ai_platform.api.errors import register_error_handlers
+from ai_platform.api.workload import configure_inference_admission
 from ai_platform.observability.metrics import metrics_response
 
 
@@ -25,6 +26,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
     )
 
+    configure_inference_admission(app)
     register_error_handlers(app)
     app.include_router(router)
 
